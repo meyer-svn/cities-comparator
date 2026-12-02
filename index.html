@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<!--
+  =====================================================================
+  COMPARATEUR D'AIRES URBAINES À ÉCHELLE IDENTIQUE
+  Emprise urbaine = Aplats urbains filtrés sans filigrane (gris argenté)
+  Outil de mesure = Segment comparatif synchronisé sur les 2 vues
+  Lancer via VS Code + Live Server (http://127.0.0.1:5500)
+  =====================================================================
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Comparateur d'aires urbaines à échelle identique</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
+    /* Conteneur principal divisé en 2 (50% / 50%) */
+    .split-container {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    .map-pane {
+      position: relative;
+      width: 50%;
+      height: 100%;
+    }
+
+    .map-pane:first-child {
+      border-right: 1.5px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .map-view {
+      width: 100%;
+      height: 100%;
+      background: #0b1120;
+    }
+
+    .map-view.drawing-cursor {
+      cursor: crosshair !important;
+    }
+
+    .map-view.drawing-cursor .leaflet-grab {
+      cursor: crosshair !important;
+    }
+
+    /* Calque SVG par-dessus chaque carte pour le segment comparatif */
+    .segment-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 950;
+      overflow: visible;
+    }
+
+    .segment-line-shadow {
+      stroke: rgba(15, 23, 42, 0.85);
+      stroke-width: 5;
+      stroke-linecap: round;
+    }
+
+    .segment-line {
+      stroke: #38bdf8;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+    }
+
+    .segment-line.preview {
+      stroke-dasharray: 6 5;
+      opacity: 0.9;
+    }
+
+    .segment-endpoint {
+      fill: #38bdf8;
+      stroke: #0f172a;
+      stroke-width: 2;
+    }
+
+    .segment-label-box {
+      position: absolute;
+      transform: translate(-50%, -135%);
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.65);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      padding: 4px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 960;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      display: none;
+    }
+
+    /* Les couches superposées ne bloquent pas les interactions souris */
+    .hybrid-boundaries-tiles,
+    .urban-humangeo-tiles {
+      pointer-events: none;
+    }
+
+    /* Barre de recherche flottante en haut de chaque carte */
+    .search-wrapper {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(360px, calc(100% - 110px));
+      z-index: 1000;
+    }
+
+    .search-input-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .search-input-box:focus-within {
+      border-color: #38bdf8;
+      box-shadow: 0 8px 28px rgba(56, 189, 248, 0.28);
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 10px 34px 10px 14px;
+      border: none;
+      background: transparent;
+      color: #f8fafc;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .search-input::placeholder {
+      color: #94a3b8;
+    }
+
+    .clear-btn {
+      position: absolute;
+      right: 8px;
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 15px;
+      cursor: pointer;
+      padding: 2px 6px;
+      display: none;
+    }
+
+    .clear-btn:hover {
+      color: #fff;
+    }
+
+    /* Liste de suggestions d'autocomplétion */
+    .suggestions-list {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      list-style: none;
+      max-height: 260px;
+      overflow-y: auto;
+      display: none;
+      z-index: 1100;
+    }
+
+    .suggestions-list.visible {
+      display: block;
+    }
+
+    .suggestion-item {
+      padding: 10px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .suggestion-item:last-child {
+      border-bottom: none;
+    }
+
+    .suggestion-item:hover,
+    .suggestion-item.active {
+      background: rgba(56, 189, 248, 0.2);
+    }
+
+    .suggestion-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    .suggestion-sub {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    /* Pile verticale centrée en bas : échelle + boutons */
+    .bottom-center-stack {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1050;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Barre d'échelle unique et minimaliste */
+    .single-scale-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      padding: 5px 12px 6px;
+      border-radius: 6px;
+    }
+
+    .single-scale-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: #f8fafc;
+      line-height: 1;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    }
+
+    .single-scale-line {
+      height: 5px;
+      border-left: 1.5px solid #f8fafc;
+      border-right: 1.5px solid #f8fafc;
+      border-bottom: 1.5px solid #f8fafc;
+      transition: width 0.08s linear;
+    }
+
+    /* Style rectangulaire épuré identique pour tous les boutons du bas */
+    .bottom-rect-btn {
+      min-width: 164px;
+      padding: 8px 18px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 6px;
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .bottom-rect-btn:hover {
+      border-color: rgba(255, 255, 255, 0.6);
+      color: #ffffff;
+    }
+
+    .bottom-rect-btn.active {
+      background: rgba(226, 232, 240, 0.24);
+      border-color: #e2e8f0;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(226, 232, 240, 0.28), 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Attribution discrète */
+    .leaflet-control-attribution {
+      background: rgba(15, 23, 42, 0.65) !important;
+      color: #94a3b8 !important;
+      font-size: 10px !important;
+    }
+
+    .leaflet-control-attribution a {
+      color: #cbd5e1 !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="split-container">
+    <!-- Panneau Gauche -->
+    <div class="map-pane" id="pane-left">
+      <div class="search-wrapper">
+        <div class="search-input-box">
+          <input
+            type="text"
+            id="search-left"
+            class="search-input"
+            placeholder="Rechercher une ville (ex: Paris)..."
+            autocomplete="off"
+          />
+          <button class="clear-btn" id="clear-left" title="Effacer">✕</button>
+        </div>
+        <ul class="suggestions-list" id="suggestions-left"></ul>
+      </div>
+
+      <div id="map-left" class="map-view"></div>
+
+      <!-- Calque SVG + étiquette de distance pour le segment gauche -->
+      <svg class="segment-overlay" id="svg-left">
+        <line id="seg-shadow-left" class="segment-line-shadow" style="display:none;" />
+        <line id="seg-line-left" class="segment-line" style="display:none;" />
+        <circle id="seg-p1-left" class="segment-endpoint" r="4.5" style="display:none;" />
+        <circle id="seg-p2-left" class="segment-endpoint" r="4.5" style="display:none;" />
+      </svg>
+      <div id="seg-label-left" class="segment-label-box"></div>
+    </div>
+
+    <!-- Panneau Droit -->
+    <div class="map-pane" id="pane-right">
+      <div class="search-wrapper">
+        <div class="search-input-box">
+          <input
+            type="text"
+            id="search-right"
+            class="search-input"
+            placeholder="Rechercher une 2e ville (ex: New York)..."
+            autocomplete="off"
+          />
+          <button class="clear-btn" id="clear-right" title="Effacer">✕</button>
+        </div>
+        <ul class="suggestions-list" id="suggestions-right"></ul>
+      </div>
+
+      <div id="map-right" class="map-view"></div>
+
+      <!-- Calque SVG + étiquette de distance pour le segment droit -->
+      <svg class="segment-overlay" id="svg-right">
+        <line id="seg-shadow-right" class="segment-line-shadow" style="display:none;" />
+        <line id="seg-line-right" class="segment-line" style="display:none;" />
+        <circle id="seg-p1-right" class="segment-endpoint" r="4.5" style="display:none;" />
+        <circle id="seg-p2-right" class="segment-endpoint" r="4.5" style="display:none;" />
+      </svg>
+      <div id="seg-label-right" class="segment-label-box"></div>
+    </div>
+
+    <!-- Pile centrée en bas : échelle unique + boutons -->
+    <div class="bottom-center-stack">
+      <div class="single-scale-bar" aria-label="Échelle commune aux deux cartes">
+        <span id="scale-label" class="single-scale-label">5 km</span>
+        <div id="scale-line" class="single-scale-line" style="width: 100px;"></div>
+      </div>
+
+      <button
+        id="toggle-segment"
+        class="bottom-rect-btn"
+        title="Cliquer puis placer 2 points pour comparer une distance en km (recliquer pour supprimer)"
+      >
+        Mesurer (segment)
+      </button>
+
+      <button
+        id="toggle-urban"
+        class="bottom-rect-btn"
+        title="Afficher ou masquer l'emprise urbaine"
+      >
+        Emprise urbaine
+      </button>
+
+      <button
+        id="toggle-labels"
+        class="bottom-rect-btn"
+        title="Afficher ou masquer les noms de lieux et repères"
+      >
+        Repères
+      </button>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTES & UTILITAIRES MATHÉMATIQUES (ÉCHELLE RÉELLE & LATITUDE)
+    // =========================================================================
+    const EARTH_CIRCUMFERENCE = 40075016.686; // en mètres à l'équateur
+    const DEFAULT_WIDTH_METERS = 30000; // 30 km de large par fenêtre à la sélection
+
+    /** Résolution en mètres par pixel (Web Mercator, EPSG:3857) à une latitude et un zoom donnés. */
+    function getMetersPerPixel(lat, zoom) {
+      const latRad = (lat * Math.PI) / 180;
+      return (EARTH_CIRCUMFERENCE * Math.cos(latRad)) / (256 * Math.pow(2, zoom));
+    }
+
+    /** Zoom exact nécessaire pour obtenir une résolution cible (m/pixel) à une latitude donnée. */
+    function getZoomForMetersPerPixel(lat, targetMetersPerPixel) {
+      const latRad = (lat * Math.PI) / 180;
+      const cosLat = Math.max(Math.cos(latRad), 0.01);
+      return Math.log2((EARTH_CIRCUMFERENCE * cosLat) / (256 * targetMetersPerPixel));
+    }
+
+    /** Zoom permettant d'afficher une largeur réelle donnée dans un conteneur de largeur mapWidthPx. */
+    function getZoomForWidth(lat, targetWidthMeters, mapWidthPx) {
+      const metersPerPixel = targetWidthMeters / Math.max(mapWidthPx, 200);
+      return getZoomForMetersPerPixel(lat, metersPerPixel);
+    }
+
+    // =========================================================================
+    // 2. BARRE D'ÉCHELLE UNIQUE ET MINIMALISTE
+    // =========================================================================
+    const NICE_DISTANCES_METERS = [
+      10, 20, 25, 50, 100, 200, 250, 500,
+      1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000,
+      100000, 200000, 250000, 500000, 1000000
+    ];
+
+    function updateSingleScaleBar(metersPerPixel) {
+      if (!metersPerPixel || !isFinite(metersPerPixel) || metersPerPixel <= 0) return;
+
+      const maxBarPx = 130;
+      const maxMeters = metersPerPixel * maxBarPx;
+
+      let chosenMeters = NICE_DISTANCES_METERS[0];
+      for (let i = 0; i < NICE_DISTANCES_METERS.length; i++) {
+        if (NICE_DISTANCES_METERS[i] <= maxMeters) {
+          chosenMeters = NICE_DISTANCES_METERS[i];
+        } else {
+          break;
+        }
+      }
+
+      const barWidthPx = Math.max(24, Math.round(chosenMeters / metersPerPixel));
+      const labelText = chosenMeters >= 1000
+        ? `${chosenMeters / 1000} km`
+        : `${chosenMeters} m`;
+
+      const scaleLineEl = document.getElementById("scale-line");
+      const scaleLabelEl = document.getElementById("scale-label");
+      if (scaleLineEl && scaleLabelEl) {
+        scaleLineEl.style.width = `${barWidthPx}px`;
+        scaleLabelEl.textContent = labelText;
+      }
+    }
+
+    // =========================================================================
+    // 3. COUCHE URBAINE FILTRÉE SANS FILIGRANE (APLAT URBAIN UNIQUEMENT)
+    // =========================================================================
+    const ESRI_SATELLITE_URL =
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+    const CARTO_VOYAGER_NOLABELS_URL =
+      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png";
+    const HYBRID_BOUNDARIES_URL =
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+
+    const UrbanAreaLayer = L.GridLayer.extend({
+      options: {
+        maxZoom: 19,
+        maxNativeZoom: 17,
+        tileSize: 256,
+        zIndex: 2,
+        className: "urban-humangeo-tiles",
+        attribution: "Données urbaines &copy; Carto / OSM"
+      },
+
+      createTile: function (coords, done) {
+        const tile = document.createElement("canvas");
+        const size = this.getTileSize();
+        const w = size.x;
+        const h = size.y;
+        tile.width = w;
+        tile.height = h;
+        const ctx = tile.getContext("2d", { willReadFrequently: true });
+
+        const sub = ["a", "b", "c", "d"][(coords.x + coords.y) & 3];
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = L.Util.template(CARTO_VOYAGER_NOLABELS_URL, {
+          s: sub,
+          z: coords.z,
+          y: coords.y,
+          x: coords.x
+        });
+
+        img.onload = () => {
+          try {
+            ctx.drawImage(img, 0, 0, w, h);
+            const imageData = ctx.getImageData(0, 0, w, h);
+            const data = imageData.data;
+            const totalPixels = w * h;
+
+            const mask = new Uint8Array(totalPixels);
+            for (let p = 0; p < totalPixels; p++) {
+              const i = p * 4;
+              const r = data[i];
+              const g = data[i + 1];
+              const b = data[i + 2];
+
+              const isUrbanCandidate =
+                r >= 212 && r <= 241 &&
+                g >= 210 && g <= 239 &&
+                b >= 206 && b <= 237 &&
+                (r - b) >= 0 && (r - b) <= 10 &&
+                (g - r) <= 3;
+
+              if (isUrbanCandidate) {
+                mask[p] = 1;
+              }
+            }
+
+            for (let y = 0; y < h; y++) {
+              for (let x = 0; x < w; x++) {
+                const p = y * w + x;
+                const i = p * 4;
+
+                if (mask[p] === 1) {
+                  let neighbors = 0;
+                  if (x > 0 && mask[p - 1] === 1) neighbors++;
+                  if (x < w - 1 && mask[p + 1] === 1) neighbors++;
+                  if (y > 0 && mask[p - w] === 1) neighbors++;
+                  if (y < h - 1 && mask[p + w] === 1) neighbors++;
+
+                  if (neighbors >= 3) {
+                    data[i] = 226;
+                    data[i + 1] = 232;
+                    data[i + 2] = 240;
+                    data[i + 3] = 105;
+                  } else {
+                    data[i + 3] = 0;
+                  }
+                } else {
+                  data[i + 3] = 0;
+                }
+              }
+            }
+
+            ctx.putImageData(imageData, 0, 0);
+          } catch (e) {
+            console.warn("Filtrage canvas bloqué (lancez via Live Server / http://localhost) :", e);
+          }
+          done(null, tile);
+        };
+
+        img.onerror = () => done(null, tile);
+        return tile;
+      }
+    });
+
+    // =========================================================================
+    // 4. INITIALISATION DES DEUX CARTES LEAFLET
+    // =========================================================================
+    function createSatelliteMap(containerId) {
+      const map = L.map(containerId, {
+        zoomControl: true,
+        zoomSnap: 0,
+        zoomDelta: 0.5,
+        wheelPxPerZoomLevel: 90,
+        attributionControl: true
+      });
+
+      L.tileLayer(ESRI_SATELLITE_URL, {
+        maxZoom: 19,
+        maxNativeZoom: 18,
+        zIndex: 1,
+        attribution: "Tiles &copy; Esri"
+      }).addTo(map);
+
+      const urbanLayer = new UrbanAreaLayer();
+
+      const labelsLayer = L.tileLayer(HYBRID_BOUNDARIES_URL, {
+        maxZoom: 19,
+        maxNativeZoom: 16,
+        zIndex: 3,
+        className: "hybrid-boundaries-tiles",
+        attribution: "Boundaries &amp; places &copy; Esri"
+      });
+
+      return { map, labelsLayer, urbanLayer };
+    }
+
+    const left = createSatelliteMap("map-left");
+    const right = createSatelliteMap("map-right");
+
+    // État global
+    const state = {
+      left: {
+        name: "Paris, France",
+        center: L.latLng(48.8566, 2.3522),
+        map: left.map
+      },
+      right: {
+        name: "New York, États-Unis",
+        center: L.latLng(40.7128, -74.0060),
+        map: right.map
+      },
+      isSyncing: false,
+      labelsVisible: false,
+      urbanVisible: false,
+      currentMpp: 30
+    };
+
+    // =========================================================================
+    // 5. OUTIL SEGMENT COMPARATIF (FIXE AU DÉPLACEMENT, AJUSTÉ AU ZOOM)
+    // =========================================================================
+    const segmentState = {
+      // 'idle' | 'awaiting-p1' | 'awaiting-p2' | 'complete'
+      mode: "idle",
+      // Coordonnées métriques par rapport au centre du panneau (dxMeters, dyMeters)
+      // -> Reste fixe à l'écran lors d'un déplacement (pan), mais se met à l'échelle au zoom !
+      p1Meters: null,
+      p2Meters: null,
+      distanceMeters: 0
+    };
+
+    const segmentBtn = document.getElementById("toggle-segment");
+
+    const segmentDom = {
+      left: {
+        mapEl: document.getElementById("map-left"),
+        shadow: document.getElementById("seg-shadow-left"),
+        line: document.getElementById("seg-line-left"),
+        p1: document.getElementById("seg-p1-left"),
+        p2: document.getElementById("seg-p2-left"),
+        label: document.getElementById("seg-label-left")
+      },
+      right: {
+        mapEl: document.getElementById("map-right"),
+        shadow: document.getElementById("seg-shadow-right"),
+        line: document.getElementById("seg-line-right"),
+        p1: document.getElementById("seg-p1-right"),
+        p2: document.getElementById("seg-p2-right"),
+        label: document.getElementById("seg-label-right")
+      }
+    };
+
+    function setDrawingCursor(enabled) {
+      ["left", "right"].forEach((side) => {
+        segmentDom[side].mapEl.classList.toggle("drawing-cursor", enabled);
+        if (enabled) {
+          state[side].map.dragging.disable();
+        } else {
+          state[side].map.dragging.enable();
+        }
+      });
+    }
+
+    function formatKm(meters) {
+      const km = meters / 1000;
+      if (km >= 100) return `${km.toFixed(1)} km`;
+      return `${km.toFixed(2)} km`;
+    }
+
+    function clearSegment() {
+      segmentState.mode = "idle";
+      segmentState.p1Meters = null;
+      segmentState.p2Meters = null;
+      segmentState.distanceMeters = 0;
+
+      setDrawingCursor(false);
+      segmentBtn.classList.remove("active");
+
+      ["left", "right"].forEach((side) => {
+        const d = segmentDom[side];
+        d.shadow.style.display = "none";
+        d.line.style.display = "none";
+        d.line.classList.remove("preview");
+        d.p1.style.display = "none";
+        d.p2.style.display = "none";
+        d.label.style.display = "none";
+      });
+    }
+
+    function renderSegmentOverlay() {
+      if (segmentState.mode === "idle" || !segmentState.p1Meters) return;
+
+      const mpp = state.currentMpp;
+      if (!mpp || mpp <= 0) return;
+
+      ["left", "right"].forEach((side) => {
+        const d = segmentDom[side];
+        const size = state[side].map.getSize();
+        const halfW = size.x / 2;
+        const halfH = size.y / 2;
+
+        // Conversion des décalages métriques en pixels par rapport au centre du panneau
+        const x1 = halfW + segmentState.p1Meters.x / mpp;
+        const y1 = halfH + segmentState.p1Meters.y / mpp;
+
+        d.p1.setAttribute("cx", x1);
+        d.p1.setAttribute("cy", y1);
+        d.p1.style.display = "block";
+
+        if (segmentState.p2Meters) {
+          const x2 = halfW + segmentState.p2Meters.x / mpp;
+          const y2 = halfH + segmentState.p2Meters.y / mpp;
+
+          d.shadow.setAttribute("x1", x1);
+          d.shadow.setAttribute("y1", y1);
+          d.shadow.setAttribute("x2", x2);
+          d.shadow.setAttribute("y2", y2);
+          d.shadow.style.display = "block";
+
+          d.line.setAttribute("x1", x1);
+          d.line.setAttribute("y1", y1);
+          d.line.setAttribute("x2", x2);
+          d.line.setAttribute("y2", y2);
+          d.line.classList.toggle("preview", segmentState.mode === "awaiting-p2");
+          d.line.style.display = "block";
+
+          d.p2.setAttribute("cx", x2);
+          d.p2.setAttribute("cy", y2);
+          d.p2.style.display = "block";
+
+          // Étiquette centrée au milieu du segment
+          const midX = (x1 + x2) / 2;
+          const midY = (y1 + y2) / 2;
+          d.label.style.left = `${midX}px`;
+          d.label.style.top = `${midY}px`;
+          d.label.textContent = formatKm(segmentState.distanceMeters);
+          d.label.style.display = "block";
+        } else {
+          d.shadow.style.display = "none";
+          d.line.style.display = "none";
+          d.p2.style.display = "none";
+          d.label.style.display = "none";
+        }
+      });
+    }
+
+    function containerPointToCenterMeters(side, containerPoint) {
+      const size = state[side].map.getSize();
+      const mpp = state.currentMpp;
+      return {
+        x: (containerPoint.x - size.x / 2) * mpp,
+        y: (containerPoint.y - size.y / 2) * mpp
+      };
+    }
+
+    function computeDistanceFromMeters(p1M, p2M) {
+      const dx = p2M.x - p1M.x;
+      const dy = p2M.y - p1M.y;
+      return Math.hypot(dx, dy);
+    }
+
+    // Clic sur le bouton « Tracer un segment »
+    segmentBtn.addEventListener("click", () => {
+      if (segmentState.mode === "idle") {
+        // Active le mode tracé (2 clics)
+        segmentState.mode = "awaiting-p1";
+        segmentState.p1Meters = null;
+        segmentState.p2Meters = null;
+        segmentBtn.classList.add("active");
+        setDrawingCursor(true);
+      } else {
+        // Si un segment existe ou est en cours, réappuyer le supprime
+        clearSegment();
+      }
+    });
+
+    // Gestion des 2 clics et du survol sur les 2 cartes
+    ["left", "right"].forEach((side) => {
+      const map = state[side].map;
+
+      map.on("click", (e) => {
+        if (segmentState.mode === "awaiting-p1") {
+          segmentState.p1Meters = containerPointToCenterMeters(side, e.containerPoint);
+          segmentState.p2Meters = { ...segmentState.p1Meters };
+          segmentState.distanceMeters = 0;
+          segmentState.mode = "awaiting-p2";
+          renderSegmentOverlay();
+        } else if (segmentState.mode === "awaiting-p2") {
+          segmentState.p2Meters = containerPointToCenterMeters(side, e.containerPoint);
+          segmentState.distanceMeters = computeDistanceFromMeters(
+            segmentState.p1Meters,
+            segmentState.p2Meters
+          );
+          segmentState.mode = "complete";
+          // Réactive le déplacement de la carte tout en gardant le segment fixe à l'écran
+          setDrawingCursor(false);
+          renderSegmentOverlay();
+        }
+      });
+
+      map.on("mousemove", (e) => {
+        if (segmentState.mode !== "awaiting-p2" || !segmentState.p1Meters) return;
+        segmentState.p2Meters = containerPointToCenterMeters(side, e.containerPoint);
+        segmentState.distanceMeters = computeDistanceFromMeters(
+          segmentState.p1Meters,
+          segmentState.p2Meters
+        );
+        renderSegmentOverlay();
+      });
+    });
+
+    // =========================================================================
+    // 6. BOUTON « EMPRISE URBAINE »
+    // =========================================================================
+    const urbanBtn = document.getElementById("toggle-urban");
+
+    urbanBtn.addEventListener("click", () => {
+      state.urbanVisible = !state.urbanVisible;
+      if (state.urbanVisible) {
+        left.urbanLayer.addTo(left.map);
+        right.urbanLayer.addTo(right.map);
+        urbanBtn.classList.add("active");
+      } else {
+        left.map.removeLayer(left.urbanLayer);
+        right.map.removeLayer(right.urbanLayer);
+        urbanBtn.classList.remove("active");
+      }
+    });
+
+    // =========================================================================
+    // 7. SYNCHRONISATION STRICTE DES ÉCHELLES ET ZOOM CENTRÉ SUR CHAQUE VILLE
+    // =========================================================================
+    function syncScaleFrom(sourceSide) {
+      if (state.isSyncing) return;
+      state.isSyncing = true;
+
+      try {
+        const targetSide = sourceSide === "left" ? "right" : "left";
+        const sourceObj = state[sourceSide];
+        const targetObj = state[targetSide];
+
+        const sourceLat = sourceObj.map.getCenter().lat;
+        const sourceZoom = sourceObj.map.getZoom();
+
+        // Résolution réelle actuelle en mètres par pixel sur la carte manipulée
+        const mpp = getMetersPerPixel(sourceLat, sourceZoom);
+        state.currentMpp = mpp;
+
+        // Zoom exact pour obtenir cette même résolution à la latitude de l'autre ville
+        const targetLat = targetObj.center.lat;
+        const targetZoom = getZoomForMetersPerPixel(targetLat, mpp);
+
+        // Applique le zoom sur l'autre carte en restant centré sur sa propre ville
+        targetObj.map.setView(targetObj.center, targetZoom, { animate: false });
+
+        updateSingleScaleBar(mpp);
+        // Met à jour la taille du segment en fonction du nouveau zoom (reste fixe au pan)
+        renderSegmentOverlay();
+      } finally {
+        state.isSyncing = false;
+      }
+    }
+
+    function attachMapSyncEvents(side) {
+      const obj = state[side];
+
+      // Déplacement : mémorise le centre et ré-aligne l'échelle (le segment reste fixe à l'écran)
+      obj.map.on("moveend", () => {
+        if (state.isSyncing) return;
+        obj.center = obj.map.getCenter();
+        syncScaleFrom(side);
+      });
+
+      obj.map.on("zoom", () => {
+        if (!state.isSyncing) syncScaleFrom(side);
+      });
+    }
+
+    attachMapSyncEvents("left");
+    attachMapSyncEvents("right");
+
+    /**
+     * Centre une carte sur une ville sélectionnée avec une largeur de 30 km,
+     * puis aligne immédiatement l'autre carte sur cette exacte même échelle.
+     */
+    function selectCity(side, name, lat, lon) {
+      const obj = state[side];
+      const newCenter = L.latLng(lat, lon);
+      obj.name = name;
+      obj.center = newCenter;
+
+      const mapWidthPx = obj.map.getSize().x;
+      const zoomFor30Km = getZoomForWidth(lat, DEFAULT_WIDTH_METERS, mapWidthPx);
+
+      state.isSyncing = true;
+      try {
+        obj.map.setView(newCenter, zoomFor30Km, { animate: false });
+      } finally {
+        state.isSyncing = false;
+      }
+
+      syncScaleFrom(side);
+    }
+
+    // Initialisation : Paris à gauche, New York à droite, 30 km de large des deux côtés
+    window.addEventListener("load", () => {
+      selectCity("left", "Paris, France", 48.8566, 2.3522);
+      selectCity("right", "New York, États-Unis", 40.7128, -74.0060);
+    });
+
+    window.addEventListener("resize", () => {
+      left.map.invalidateSize();
+      right.map.invalidateSize();
+      syncScaleFrom("left");
+    });
+
+    // =========================================================================
+    // 8. BOUTON REPÈRES
+    // =========================================================================
+    const toggleLabelsBtn = document.getElementById("toggle-labels");
+    toggleLabelsBtn.addEventListener("click", () => {
+      state.labelsVisible = !state.labelsVisible;
+      if (state.labelsVisible) {
+        left.labelsLayer.addTo(left.map);
+        right.labelsLayer.addTo(right.map);
+        toggleLabelsBtn.classList.add("active");
+      } else {
+        left.map.removeLayer(left.labelsLayer);
+        right.map.removeLayer(right.labelsLayer);
+        toggleLabelsBtn.classList.remove("active");
+      }
+    });
+
+    // =========================================================================
+    // 9. AUTOCOMPLÉTION DES VILLES (API PHOTON / OPENSTREETMAP)
+    // =========================================================================
+    function featureLabel(props) {
+      return [props.name, props.state, props.country].filter(Boolean).join(", ");
+    }
+
+    function setupAutocomplete(side) {
+      const input = document.getElementById(`search-${side}`);
+      const clearBtn = document.getElementById(`clear-${side}`);
+      const list = document.getElementById(`suggestions-${side}`);
+
+      let debounceTimer = null;
+      let currentResults = [];
+      let activeIndex = -1;
+      let requestCounter = 0;
+
+      function hideSuggestions() {
+        list.classList.remove("visible");
+        list.innerHTML = "";
+        activeIndex = -1;
+      }
+
+      function choose(feat) {
+        const [lon, lat] = feat.geometry.coordinates;
+        const fullLabel = featureLabel(feat.properties);
+        requestCounter++;
+        input.value = fullLabel;
+        clearBtn.style.display = "block";
+        hideSuggestions();
+        selectCity(side, fullLabel, lat, lon);
+      }
+
+      function renderSuggestions(features) {
+        list.innerHTML = "";
+        currentResults = features;
+        activeIndex = -1;
+
+        if (!features.length) {
+          hideSuggestions();
+          return;
+        }
+
+        features.forEach((feat) => {
+          const props = feat.properties;
+          const subText = [props.state, props.country].filter(Boolean).join(", ");
+
+          const li = document.createElement("li");
+          li.className = "suggestion-item";
+
+          const nameEl = document.createElement("span");
+          nameEl.className = "suggestion-name";
+          nameEl.textContent = props.name || "";
+          li.appendChild(nameEl);
+
+          if (subText) {
+            const subEl = document.createElement("span");
+            subEl.className = "suggestion-sub";
+            subEl.textContent = subText;
+            li.appendChild(subEl);
+          }
+
+          li.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            choose(feat);
+          });
+
+          list.appendChild(li);
+        });
+
+        list.classList.add("visible");
+      }
+
+      async function fetchCities(query) {
+        if (query.trim().length < 2) {
+          hideSuggestions();
+          return;
+        }
+
+        const myRequest = ++requestCounter;
+
+        try {
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=15&lang=fr`;
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+
+          if (myRequest !== requestCounter) return;
+
+          const allFeatures = data.features || [];
+
+          const allowedValues = [
+            "city", "town", "village", "municipality", "borough", "suburb",
+            "administrative", "state", "province", "region", "capital"
+          ];
+
+          const filtered = allFeatures.filter((f) => {
+            const type = f.properties.osm_value;
+            return allowedValues.includes(type) || !type;
+          });
+
+          const finalResults = filtered.length > 0 ? filtered : allFeatures;
+
+          renderSuggestions(finalResults.slice(0, 6));
+        } catch (err) {
+          console.error("Erreur autocomplétion :", err);
+        }
+      }
+
+      input.addEventListener("input", () => {
+        const val = input.value;
+        clearBtn.style.display = val.length > 0 ? "block" : "none";
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => fetchCities(val), 300);
+      });
+
+      input.addEventListener("keydown", (e) => {
+        const items = list.querySelectorAll(".suggestion-item");
+        if (!items.length) return;
+
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          activeIndex = (activeIndex + 1) % items.length;
+          items.forEach((el, i) => el.classList.toggle("active", i === activeIndex));
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          activeIndex = (activeIndex - 1 + items.length) % items.length;
+          items.forEach((el, i) => el.classList.toggle("active", i === activeIndex));
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          const feat = currentResults[activeIndex >= 0 ? activeIndex : 0];
+          if (feat) choose(feat);
+        } else if (e.key === "Escape") {
+          hideSuggestions();
+        }
+      });
+
+      clearBtn.addEventListener("click", () => {
+        input.value = "";
+        clearBtn.style.display = "none";
+        requestCounter++;
+        hideSuggestions();
+        input.focus();
+      });
+
+      input.addEventListener("blur", () => {
+        setTimeout(hideSuggestions, 150);
+      });
+
+      input.addEventListener("focus", () => {
+        if (input.value.trim().length >= 2 && currentResults.length) {
+          renderSuggestions(currentResults);
+        }
+      });
+    }
+
+    setupAutocomplete("left");
+    setupAutocomplete("right");
+  </script>
+</body>
+</html>
