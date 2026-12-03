@@ -2,16 +2,16 @@
 <!--
   =====================================================================
   COMPARATEUR D'AIRES URBAINES À ÉCHELLE IDENTIQUE
-  Emprise urbaine = Aplats urbains filtrés sans filigrane (gris argenté)
+  Occupation du sol = ESA WorldCover 2021 (WMTS Terrascope) + légende
   Outil de mesure = Segment comparatif synchronisé sur les 2 vues
   Lancer via VS Code + Live Server (http://127.0.0.1:5500)
   =====================================================================
 -->
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Comparateur d'aires urbaines à échelle identique</title>
+  <title>Urban Area Comparison Tool</title>
 
   <!-- Leaflet CSS -->
   <link
@@ -87,7 +87,7 @@
     }
 
     .segment-line {
-      stroke: #38bdf8;
+      stroke: #f8fafc;
       stroke-width: 2.5;
       stroke-linecap: round;
     }
@@ -98,33 +98,33 @@
     }
 
     .segment-endpoint {
-      fill: #38bdf8;
-      stroke: #0f172a;
+      fill: #0f172a;
+      stroke: #f8fafc;
       stroke-width: 2;
     }
 
     .segment-label-box {
       position: absolute;
       transform: translate(-50%, -135%);
-      background: rgba(15, 23, 42, 0.9);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(56, 189, 248, 0.65);
+      background: rgba(15, 23, 42, 0.50);
+      backdrop-filter: blur(2px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       color: #f8fafc;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 595;
       letter-spacing: 0.02em;
       padding: 4px 9px;
-      border-radius: 6px;
+      border-radius: 4px;
       white-space: nowrap;
       pointer-events: none;
       z-index: 960;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       display: none;
     }
 
     /* Les couches superposées ne bloquent pas les interactions souris */
     .hybrid-boundaries-tiles,
-    .urban-humangeo-tiles {
+    .landcover-wmts-tiles {
       pointer-events: none;
     }
 
@@ -134,7 +134,7 @@
       top: 14px;
       left: 50%;
       transform: translateX(-50%);
-      width: min(360px, calc(100% - 110px));
+      width: min(340px, calc(100% - 110px));
       z-index: 1000;
     }
 
@@ -142,11 +142,11 @@
       position: relative;
       display: flex;
       align-items: center;
-      background: rgba(15, 23, 42, 0.88);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      border-radius: 10px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      background: rgba(255, 255, 255, 0.54);
+      backdrop-filter: blur(2px);
+      border: 1px solid rgba(15, 23, 42, 0.18);
+      border-radius: 6px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
       transition: border-color 0.2s, box-shadow 0.2s;
     }
 
@@ -157,16 +157,18 @@
 
     .search-input {
       width: 100%;
-      padding: 10px 34px 10px 14px;
+      padding: 8px 34px 8px 14px;
       border: none;
       background: transparent;
-      color: #f8fafc;
-      font-size: 14px;
+      color: #0f172a;
+      font-size: 13px;
+      font-weight: 500;
       outline: none;
     }
 
     .search-input::placeholder {
-      color: #94a3b8;
+      color: #334155;
+      font-weight: 500;
     }
 
     .clear-btn {
@@ -174,15 +176,16 @@
       right: 8px;
       background: none;
       border: none;
-      color: #94a3b8;
+      color: #475569;
       font-size: 15px;
+      font-weight: 495;
       cursor: pointer;
       padding: 2px 6px;
       display: none;
     }
 
     .clear-btn:hover {
-      color: #fff;
+      color: #0f172a;
     }
 
     /* Liste de suggestions d'autocomplétion */
@@ -191,11 +194,11 @@
       top: calc(100% + 6px);
       left: 0;
       right: 0;
-      background: rgba(15, 23, 42, 0.96);
+      background: rgba(255, 255, 255, 0.72);
       backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 10px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      border-radius: 7px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
       list-style: none;
       max-height: 260px;
       overflow-y: auto;
@@ -210,7 +213,7 @@
     .suggestion-item {
       padding: 10px 14px;
       cursor: pointer;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid rgba(15, 23, 42, 0.1);
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -222,18 +225,89 @@
 
     .suggestion-item:hover,
     .suggestion-item.active {
-      background: rgba(56, 189, 248, 0.2);
+      background: rgba(56, 189, 248, 0.18);
     }
 
     .suggestion-name {
       font-size: 14px;
-      font-weight: 600;
-      color: #f8fafc;
+      font-weight: 595;
+      color: #0f172a;
     }
 
     .suggestion-sub {
       font-size: 12px;
-      color: #94a3b8;
+      color: #475569;
+      font-weight: 475;
+    }
+
+    /* Bulle de légende ESA WorldCover à droite */
+    .legend-bubble {
+      position: absolute;
+      right: 16px;
+      top: 50%;
+      transform: translateY(-50%) translateX(8px);
+      z-index: 1050;
+      background: rgba(15, 23, 42, 0.50);
+      backdrop-filter: blur(2px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+      padding: 12px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      max-width: 225px;
+      max-height: calc(100vh - 130px);
+      overflow-y: auto;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .legend-bubble.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(-50%) translateX(0);
+    }
+
+    .legend-header {
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .legend-title {
+      font-size: 12px;
+      font-weight: 595;
+      letter-spacing: 0.03em;
+      color: #d1d5db;
+    }
+
+    .legend-subtitle {
+      font-size: 10px;
+      color: #7c8da5;
+      margin-top: 2px;
+    }
+
+    .legend-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: #f1f5f9;
+      line-height: 1.25;
+    }
+
+    .legend-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.28);
     }
 
     /* Pile verticale centrée en bas : échelle + boutons */
@@ -256,17 +330,19 @@
       align-items: center;
       gap: 4px;
       pointer-events: none;
-      background: rgba(15, 23, 42, 0.72);
-      backdrop-filter: blur(8px);
+      background: rgba(15, 23, 42, 0.40);
+      backdrop-filter: blur(2px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       padding: 5px 12px 6px;
-      border-radius: 6px;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
 
     .single-scale-label {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 645;
       letter-spacing: 0.03em;
-      color: #f8fafc;
+      color: #f1f5f9;
       line-height: 1;
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
     }
@@ -279,46 +355,83 @@
       transition: width 0.08s linear;
     }
 
+    .bottom-button-row {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      width: min(640px, calc(100vw - 24px));
+    }
+
     /* Style rectangulaire épuré identique pour tous les boutons du bas */
     .bottom-rect-btn {
-      min-width: 164px;
-      padding: 8px 18px;
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      border-radius: 6px;
-      color: #cbd5e1;
-      font-size: 13px;
-      font-weight: 500;
+      min-width: 148px;
+      padding: 6px 14px;
+      background: rgba(255, 255, 255, 0.54);
+      backdrop-filter: blur(2px);
+      border: 1px solid rgba(15, 23, 42, 0.18);
+      border-radius: 4px;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 545;
       letter-spacing: 0.02em;
       text-align: center;
       cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
       transition: all 0.2s ease;
       white-space: nowrap;
     }
 
     .bottom-rect-btn:hover {
-      border-color: rgba(255, 255, 255, 0.6);
-      color: #ffffff;
+      background: rgba(255, 255, 255, 0.68);
+      border-color: rgba(15, 23, 42, 0.3);
+      color: #020617;
     }
 
     .bottom-rect-btn.active {
-      background: rgba(226, 232, 240, 0.24);
-      border-color: #e2e8f0;
-      color: #ffffff;
-      box-shadow: 0 0 16px rgba(226, 232, 240, 0.28), 0 6px 20px rgba(0, 0, 0, 0.45);
+      background: rgba(15, 23, 42, 0.40);
+      border-color: rgba(255, 255, 255, 0.25);
+      color: #f8fafc;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .leaflet-control-zoom {
+      border: 1px solid rgba(15, 23, 42, 0.18) !important;
+      border-radius: 4px !important;
+      overflow: hidden;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2) !important;
+    }
+
+    .leaflet-control-zoom a,
+    .leaflet-control-zoom a:hover {
+      width: 28px !important;
+      height: 28px !important;
+      line-height: 28px !important;
+      background: rgba(255, 255, 255, 0.54) !important;
+      backdrop-filter: blur(2px);
+      color: #0f172a !important;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.14) !important;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .leaflet-control-zoom a:hover {
+      background: rgba(255, 255, 255, 0.68) !important;
+      color: #020617 !important;
+    }
+
+    .leaflet-control-zoom a:last-child {
+      border-bottom: none !important;
     }
 
     /* Attribution discrète */
     .leaflet-control-attribution {
-      background: rgba(15, 23, 42, 0.65) !important;
-      color: #94a3b8 !important;
+      background: rgba(255, 255, 255, 0.72) !important;
+      color: #334155 !important;
       font-size: 10px !important;
     }
 
     .leaflet-control-attribution a {
-      color: #cbd5e1 !important;
+      color: #0f172a !important;
     }
   </style>
 </head>
@@ -332,10 +445,10 @@
             type="text"
             id="search-left"
             class="search-input"
-            placeholder="Rechercher une ville (ex: Paris)..."
+            placeholder="Search for a city (e.g., Paris)..."
             autocomplete="off"
           />
-          <button class="clear-btn" id="clear-left" title="Effacer">✕</button>
+          <button class="clear-btn" id="clear-left" title="Clear">✕</button>
         </div>
         <ul class="suggestions-list" id="suggestions-left"></ul>
       </div>
@@ -360,10 +473,10 @@
             type="text"
             id="search-right"
             class="search-input"
-            placeholder="Rechercher une 2e ville (ex: New York)..."
+            placeholder="Search for a second city (e.g., New York)..."
             autocomplete="off"
           />
-          <button class="clear-btn" id="clear-right" title="Effacer">✕</button>
+          <button class="clear-btn" id="clear-right" title="Clear">✕</button>
         </div>
         <ul class="suggestions-list" id="suggestions-right"></ul>
       </div>
@@ -380,30 +493,100 @@
       <div id="seg-label-right" class="segment-label-box"></div>
     </div>
 
+    <!-- Bulle de légende ESA WorldCover à droite -->
+    <aside id="landcover-legend" class="legend-bubble" aria-label="ESA WorldCover legend">
+      <div class="legend-header">
+        <div class="legend-title">Land cover</div>
+        <div class="legend-subtitle">ESA WorldCover 2021 (10 m)</div>
+      </div>
+      <ul class="legend-list">
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #006400;"></span>
+          <span>Tree cover</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #ffbb22;"></span>
+          <span>Shrubland</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #ffff4c;"></span>
+          <span>Grassland</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #f096ff;"></span>
+          <span>Cropland</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #fa0000;"></span>
+          <span>Built-up areas</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #b4b4b4;"></span>
+          <span>Bare / sparse vegetation</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #f0f0f0;"></span>
+          <span>Snow and ice</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #0064c8;"></span>
+          <span>Permanent water bodies</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #0096a0;"></span>
+          <span>Herbaceous wetland</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #00cf75;"></span>
+          <span>Mangroves</span>
+        </li>
+        <li class="legend-item">
+          <span class="legend-swatch" style="background: #fae6a0;"></span>
+          <span>Moss and lichen</span>
+        </li>
+      </ul>
+    </aside>
+
     <!-- Pile centrée en bas : échelle unique + boutons -->
     <div class="bottom-center-stack">
-      <div class="single-scale-bar" aria-label="Échelle commune aux deux cartes">
+      <div class="single-scale-bar" aria-label="Common scale for both maps">
         <span id="scale-label" class="single-scale-label">5 km</span>
         <div id="scale-line" class="single-scale-line" style="width: 100px;"></div>
       </div>
 
-      <button
-        id="toggle-segment"
-        class="bottom-rect-btn"
-        title="Cliquer puis placer 2 points pour comparer une distance en km (recliquer pour supprimer)"
-      >
-        Mesurer (segment)
-      </button>
+      <div class="bottom-button-row">
+        <button
+          id="toggle-segment"
+          class="bottom-rect-btn"
+          title="Click, then place 2 points to compare a distance in km (click again to clear)"
+        >
+          Measure distance
+        </button>
 
-     
+        <button
+          id="toggle-landcover"
+          class="bottom-rect-btn"
+          title="Show or hide land cover (ESA WorldCover)"
+        >
+          Land cover
+        </button>
 
-      <button
-        id="toggle-labels"
-        class="bottom-rect-btn"
-        title="Afficher ou masquer les noms de lieux et repères"
-      >
-        Repères
-      </button>
+        <button
+          id="toggle-built-up"
+          class="bottom-rect-btn"
+          title="Show only built-up pixels (ESA WorldCover)"
+        >
+          Built-up only
+        </button>
+
+        <button
+          id="toggle-labels"
+          class="bottom-rect-btn"
+          title="Show or hide place names and markers"
+        >
+          Markers
+        </button>
+      </div>
     </div>
   </div>
 
@@ -478,107 +661,105 @@
     }
 
     // =========================================================================
-    // 3. COUCHE URBAINE FILTRÉE SANS FILIGRANE (APLAT URBAIN UNIQUEMENT)
+    // 3. URLS DES COUCHES & RÉSOLUTION WMTS TERRASCOPE (GETCAPABILITIES)
     // =========================================================================
     const ESRI_SATELLITE_URL =
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-    const CARTO_VOYAGER_NOLABELS_URL =
-      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}.png";
     const HYBRID_BOUNDARIES_URL =
       "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
 
-    const UrbanAreaLayer = L.GridLayer.extend({
-      options: {
-        maxZoom: 19,
-        maxNativeZoom: 17,
-        tileSize: 256,
-        zIndex: 2,
-        className: "urban-humangeo-tiles",
-        attribution: "Données urbaines &copy; Carto / OSM"
-      },
+    const TERRASCOPE_GETCAPABILITIES_URL =
+      "https://wmts.terrascope.be/?service=WMTS&request=GetCapabilities";
 
-      createTile: function (coords, done) {
-        const tile = document.createElement("canvas");
-        const size = this.getTileSize();
-        const w = size.x;
-        const h = size.y;
-        tile.width = w;
-        tile.height = h;
-        const ctx = tile.getContext("2d", { willReadFrequently: true });
+    // URL WMTS Terrascope avec le préfixe EPSG:3857:{z} attendu par le serveur
+    const DEFAULT_WORLDCOVER_WMTS_URL =
+      "https://wmts.terrascope.be/?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=esa-worldcover-map-10m-2021-v2_map&STYLE=default&FORMAT=image/png&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}";
 
-        const sub = ["a", "b", "c", "d"][(coords.x + coords.y) & 3];
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = L.Util.template(CARTO_VOYAGER_NOLABELS_URL, {
-          s: sub,
-          z: coords.z,
-          y: coords.y,
-          x: coords.x
+    const TRANSPARENT_TILE_DATA_URL =
+      "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+    function findChildByLocalName(parent, name) {
+      if (!parent) return null;
+      for (const child of parent.children) {
+        if (child.localName === name) return child;
+      }
+      return null;
+    }
+
+    async function resolveTerrascopeWorldCoverUrl() {
+      try {
+        const res = await fetch(TERRASCOPE_GETCAPABILITIES_URL);
+        if (!res.ok) return DEFAULT_WORLDCOVER_WMTS_URL;
+
+        const xmlText = await res.text();
+        const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+
+        // 1. Repérer la couche esa-worldcover-map-10m-2021-v2_map
+        const layers = Array.from(doc.getElementsByTagName("*")).filter(
+          (el) => el.localName === "Layer"
+        );
+        const wcLayer = layers.find((layer) => {
+          const idEl = findChildByLocalName(layer, "Identifier");
+          return idEl && idEl.textContent.trim() === "esa-worldcover-map-10m-2021-v2_map";
+        });
+        if (!wcLayer) return DEFAULT_WORLDCOVER_WMTS_URL;
+
+        // 2. Récupérer le style par défaut
+        const styleEl = findChildByLocalName(wcLayer, "Style");
+        const styleIdEl = findChildByLocalName(styleEl, "Identifier");
+        const styleId = styleIdEl ? styleIdEl.textContent.trim() : "default";
+
+        // 3. Lire la dimension temporelle si le service expose {Time} dans ses URL.
+        // Le WMTS peut fournir une valeur par défaut (<Default>) ou une liste (<Value>).
+        const dimensions = Array.from(wcLayer.children).filter(
+          (el) => el.localName === "Dimension"
+        );
+        const timeDimension = dimensions.find((dimension) => {
+          const identifier = findChildByLocalName(dimension, "Identifier");
+          return identifier && identifier.textContent.trim().toLowerCase() === "time";
+        });
+        let timeValue = null;
+        if (timeDimension) {
+          const defaultEl = findChildByLocalName(timeDimension, "Default");
+          const firstValueEl = findChildByLocalName(timeDimension, "Value");
+          timeValue = defaultEl?.textContent.trim() || firstValueEl?.textContent.trim() || null;
+        }
+
+        // 4. Vérifier le format des identifiants TileMatrix pour EPSG:3857
+        const tmsList = Array.from(doc.getElementsByTagName("*")).filter(
+          (el) => el.localName === "TileMatrixSet"
+        );
+        const epsg3857Tms = tmsList.find((tms) => {
+          const idEl = findChildByLocalName(tms, "Identifier");
+          return idEl && idEl.textContent.trim() === "EPSG:3857";
         });
 
-        img.onload = () => {
-          try {
-            ctx.drawImage(img, 0, 0, w, h);
-            const imageData = ctx.getImageData(0, 0, w, h);
-            const data = imageData.data;
-            const totalPixels = w * h;
-
-            const mask = new Uint8Array(totalPixels);
-            for (let p = 0; p < totalPixels; p++) {
-              const i = p * 4;
-              const r = data[i];
-              const g = data[i + 1];
-              const b = data[i + 2];
-
-              const isUrbanCandidate =
-                r >= 212 && r <= 241 &&
-                g >= 210 && g <= 239 &&
-                b >= 206 && b <= 237 &&
-                (r - b) >= 0 && (r - b) <= 10 &&
-                (g - r) <= 3;
-
-              if (isUrbanCandidate) {
-                mask[p] = 1;
-              }
-            }
-
-            for (let y = 0; y < h; y++) {
-              for (let x = 0; x < w; x++) {
-                const p = y * w + x;
-                const i = p * 4;
-
-                if (mask[p] === 1) {
-                  let neighbors = 0;
-                  if (x > 0 && mask[p - 1] === 1) neighbors++;
-                  if (x < w - 1 && mask[p + 1] === 1) neighbors++;
-                  if (y > 0 && mask[p - w] === 1) neighbors++;
-                  if (y < h - 1 && mask[p + w] === 1) neighbors++;
-
-                  if (neighbors >= 3) {
-                    data[i] = 226;
-                    data[i + 1] = 232;
-                    data[i + 2] = 240;
-                    data[i + 3] = 105;
-                  } else {
-                    data[i + 3] = 0;
-                  }
-                } else {
-                  data[i + 3] = 0;
-                }
-              }
-            }
-
-            ctx.putImageData(imageData, 0, 0);
-          } catch (e) {
-            console.warn("Filtrage canvas bloqué (lancez via Live Server / http://localhost) :", e);
+        let matrixPattern = "EPSG:3857:{z}";
+        if (epsg3857Tms) {
+          const firstMatrix = findChildByLocalName(epsg3857Tms, "TileMatrix");
+          const matrixIdEl = findChildByLocalName(firstMatrix, "Identifier");
+          if (matrixIdEl) {
+            const firstId = matrixIdEl.textContent.trim();
+            matrixPattern = firstId.includes(":") ? "EPSG:3857:{z}" : "{z}";
           }
-          done(null, tile);
-        };
+        }
 
-        img.onerror = () => done(null, tile);
-        return tile;
+        // 5. Utiliser exclusivement le endpoint WMTS standard en mode KVP.
+        // IMPORTANT : ne pas encoder matrixPattern, car Leaflet doit remplacer {z}.
+        // Le ResourceURL RESTful exposé par le service renvoie ici des tuiles
+        // 400 Bad Request (paramètres assets/colormap_name non nécessaires
+        // pour cette couche WMTS). Le endpoint KVP est celui documenté par Terrascope.
+        const timeParam = timeValue
+          ? `&TIME=${encodeURIComponent(timeValue)}`
+          : "";
+        return `https://wmts.terrascope.be/?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=esa-worldcover-map-10m-2021-v2_map&STYLE=${encodeURIComponent(styleId)}${timeParam}&FORMAT=image/png&TILEMATRIXSET=EPSG:3857&TILEMATRIX=${matrixPattern}&TILEROW={y}&TILECOL={x}`;
+      } catch (err) {
+        console.warn("Lecture GetCapabilities Terrascope, utilisation de l'URL WMTS directe :", err);
+        return DEFAULT_WORLDCOVER_WMTS_URL;
       }
-    });
+    }
+
+    const worldCoverUrlPromise = resolveTerrascopeWorldCoverUrl();
 
     // =========================================================================
     // 4. INITIALISATION DES DEUX CARTES LEAFLET
@@ -599,7 +780,90 @@
         attribution: "Tiles &copy; Esri"
       }).addTo(map);
 
-      const urbanLayer = new UrbanAreaLayer();
+      const landcoverLayer = L.tileLayer(DEFAULT_WORLDCOVER_WMTS_URL, {
+        maxZoom: 19,
+        maxNativeZoom: 16,
+        tileSize: 256,
+        opacity: 0.6,
+        zIndex: 2,
+        errorTileUrl: TRANSPARENT_TILE_DATA_URL,
+        className: "landcover-wmts-tiles",
+        attribution: "ESA WorldCover 2021 &copy; ESA / Terrascope"
+      });
+
+      const builtUpLayer = L.tileLayer(DEFAULT_WORLDCOVER_WMTS_URL, {
+        maxZoom: 19,
+        maxNativeZoom: 16,
+        tileSize: 256,
+        opacity: 0.9,
+        zIndex: 2,
+        errorTileUrl: TRANSPARENT_TILE_DATA_URL,
+        className: "landcover-wmts-tiles",
+        attribution: "ESA WorldCover 2021 &copy; ESA / Terrascope"
+      });
+
+      builtUpLayer.createTile = function (coords, done) {
+        const tile = document.createElement("canvas");
+        const size = this.getTileSize();
+        tile.width = size.x;
+        tile.height = size.y;
+
+        const context = tile.getContext("2d", { willReadFrequently: true });
+        if (!context) {
+          done(new Error("Impossible de créer le canevas pour filtrer les tuiles ESA WorldCover."), tile);
+          return tile;
+        }
+
+        const image = new Image();
+        image.crossOrigin = "anonymous";
+        image.onload = () => {
+          try {
+            context.drawImage(image, 0, 0, size.x, size.y);
+            const pixels = context.getImageData(0, 0, size.x, size.y);
+            for (let index = 0; index < pixels.data.length; index += 4) {
+              const isBuiltUp =
+                pixels.data[index] >= 200 &&
+                pixels.data[index + 1] <= 40 &&
+                pixels.data[index + 2] <= 40;
+              if (isBuiltUp) {
+                pixels.data[index] = 209;
+                pixels.data[index + 1] = 235;
+                pixels.data[index + 2] = 226;
+              } else {
+                pixels.data[index + 3] = 0;
+              }
+            }
+            context.putImageData(pixels, 0, 0);
+            done(null, tile);
+          } catch (error) {
+            done(error, tile);
+          }
+        };
+        image.onerror = () => {
+          done(new Error("Impossible de charger une tuile ESA WorldCover pour le filtre des zones bâties."), tile);
+        };
+        image.src = this.getTileUrl(coords);
+        return tile;
+      };
+
+      // Diagnostic : les erreurs WMTS sont visibles dans la console du navigateur.
+      landcoverLayer.on("tileerror", (event) => {
+        console.error("Erreur de tuile ESA WorldCover (WMTS) :", {
+          url: event.tile?.src || "(URL indisponible)",
+          coords: event.coords,
+          error: event.error || "Erreur HTTP de chargement"
+        });
+      });
+      landcoverLayer.on("tileload", () => {
+        console.debug("Tuile ESA WorldCover chargée.");
+      });
+      builtUpLayer.on("tileerror", (event) => {
+        console.error("Erreur de filtre de tuile ESA WorldCover (zones bâties) :", {
+          url: event.tile?.src || "(URL indisponible)",
+          coords: event.coords,
+          error: event.error || "Erreur de chargement ou de lecture du pixel"
+        });
+      });
 
       const labelsLayer = L.tileLayer(HYBRID_BOUNDARIES_URL, {
         maxZoom: 19,
@@ -609,11 +873,18 @@
         attribution: "Boundaries &amp; places &copy; Esri"
       });
 
-      return { map, labelsLayer, urbanLayer };
+      return { map, labelsLayer, landcoverLayer, builtUpLayer };
     }
 
     const left = createSatelliteMap("map-left");
     const right = createSatelliteMap("map-right");
+
+    worldCoverUrlPromise.then((resolvedUrl) => {
+      left.landcoverLayer.setUrl(resolvedUrl);
+      right.landcoverLayer.setUrl(resolvedUrl);
+      left.builtUpLayer.setUrl(resolvedUrl);
+      right.builtUpLayer.setUrl(resolvedUrl);
+    });
 
     // État global
     const state = {
@@ -628,8 +899,10 @@
         map: right.map
       },
       isSyncing: false,
+      syncingMap: null,
       labelsVisible: false,
-      urbanVisible: false,
+      landcoverVisible: false,
+      builtUpVisible: false,
       currentMpp: 30
     };
 
@@ -637,10 +910,7 @@
     // 5. OUTIL SEGMENT COMPARATIF (FIXE AU DÉPLACEMENT, AJUSTÉ AU ZOOM)
     // =========================================================================
     const segmentState = {
-      // 'idle' | 'awaiting-p1' | 'awaiting-p2' | 'complete'
       mode: "idle",
-      // Coordonnées métriques par rapport au centre du panneau (dxMeters, dyMeters)
-      // -> Reste fixe à l'écran lors d'un déplacement (pan), mais se met à l'échelle au zoom !
       p1Meters: null,
       p2Meters: null,
       distanceMeters: 0
@@ -716,7 +986,6 @@
         const halfW = size.x / 2;
         const halfH = size.y / 2;
 
-        // Conversion des décalages métriques en pixels par rapport au centre du panneau
         const x1 = halfW + segmentState.p1Meters.x / mpp;
         const y1 = halfH + segmentState.p1Meters.y / mpp;
 
@@ -745,7 +1014,6 @@
           d.p2.setAttribute("cy", y2);
           d.p2.style.display = "block";
 
-          // Étiquette centrée au milieu du segment
           const midX = (x1 + x2) / 2;
           const midY = (y1 + y2) / 2;
           d.label.style.left = `${midX}px`;
@@ -776,22 +1044,18 @@
       return Math.hypot(dx, dy);
     }
 
-    // Clic sur le bouton « Tracer un segment »
     segmentBtn.addEventListener("click", () => {
       if (segmentState.mode === "idle") {
-        // Active le mode tracé (2 clics)
         segmentState.mode = "awaiting-p1";
         segmentState.p1Meters = null;
         segmentState.p2Meters = null;
         segmentBtn.classList.add("active");
         setDrawingCursor(true);
       } else {
-        // Si un segment existe ou est en cours, réappuyer le supprime
         clearSegment();
       }
     });
 
-    // Gestion des 2 clics et du survol sur les 2 cartes
     ["left", "right"].forEach((side) => {
       const map = state[side].map;
 
@@ -809,7 +1073,6 @@
             segmentState.p2Meters
           );
           segmentState.mode = "complete";
-          // Réactive le déplacement de la carte tout en gardant le segment fixe à l'écran
           setDrawingCursor(false);
           renderSegmentOverlay();
         }
@@ -827,27 +1090,84 @@
     });
 
     // =========================================================================
-    // 6. BOUTON « EMPRISE URBAINE »
+    // 6. BOUTON « OCCUPATION DU SOL » (ESA WORLDCOVER + LÉGENDE À DROITE)
     // =========================================================================
-    const urbanBtn = document.getElementById("toggle-urban");
+    const landcoverBtn = document.getElementById("toggle-landcover");
+    const builtUpBtn = document.getElementById("toggle-built-up");
+    const landcoverLegend = document.getElementById("landcover-legend");
 
-    urbanBtn.addEventListener("click", () => {
-      state.urbanVisible = !state.urbanVisible;
-      if (state.urbanVisible) {
-        left.urbanLayer.addTo(left.map);
-        right.urbanLayer.addTo(right.map);
-        urbanBtn.classList.add("active");
-      } else {
-        left.map.removeLayer(left.urbanLayer);
-        right.map.removeLayer(right.urbanLayer);
-        urbanBtn.classList.remove("active");
+    function removeLayerFromBothMaps(layer) {
+      if (left.map.hasLayer(layer)) left.map.removeLayer(layer);
+      if (right.map.hasLayer(layer)) right.map.removeLayer(layer);
+    }
+
+    async function toggleWorldCoverMode(mode) {
+      const isBuiltUp = mode === "builtUp";
+      const selectedLayerLeft = isBuiltUp ? left.builtUpLayer : left.landcoverLayer;
+      const selectedLayerRight = isBuiltUp ? right.builtUpLayer : right.landcoverLayer;
+      const selectedButton = isBuiltUp ? builtUpBtn : landcoverBtn;
+      const selectedStateKey = isBuiltUp ? "builtUpVisible" : "landcoverVisible";
+
+      if (state[selectedStateKey]) {
+        removeLayerFromBothMaps(selectedLayerLeft);
+        removeLayerFromBothMaps(selectedLayerRight);
+        state[selectedStateKey] = false;
+        selectedButton.classList.remove("active");
+        landcoverLegend.classList.remove("visible");
+        return;
       }
-    });
+
+      landcoverBtn.disabled = true;
+      builtUpBtn.disabled = true;
+      selectedButton.textContent = "Loading…";
+      try {
+        const resolvedUrl = await worldCoverUrlPromise;
+        console.info("URL WMTS ESA WorldCover utilisée :", resolvedUrl);
+
+        removeLayerFromBothMaps(left.landcoverLayer);
+        removeLayerFromBothMaps(right.landcoverLayer);
+        removeLayerFromBothMaps(left.builtUpLayer);
+        removeLayerFromBothMaps(right.builtUpLayer);
+
+        state.landcoverVisible = false;
+        state.builtUpVisible = false;
+        landcoverBtn.classList.remove("active");
+        builtUpBtn.classList.remove("active");
+
+        selectedLayerLeft.setUrl(resolvedUrl);
+        selectedLayerRight.setUrl(resolvedUrl);
+        selectedLayerLeft.addTo(left.map);
+        selectedLayerRight.addTo(right.map);
+        state[selectedStateKey] = true;
+        selectedButton.classList.add("active");
+        landcoverLegend.classList.toggle("visible", !isBuiltUp);
+      } catch (error) {
+        removeLayerFromBothMaps(left.landcoverLayer);
+        removeLayerFromBothMaps(right.landcoverLayer);
+        removeLayerFromBothMaps(left.builtUpLayer);
+        removeLayerFromBothMaps(right.builtUpLayer);
+        state.landcoverVisible = false;
+        state.builtUpVisible = false;
+        landcoverBtn.classList.remove("active");
+        builtUpBtn.classList.remove("active");
+        landcoverLegend.classList.remove("visible");
+        console.error("Impossible de charger ESA WorldCover :", error);
+        alert("Unable to load land cover. Check the browser console (F12) for details.");
+      } finally {
+        landcoverBtn.disabled = false;
+        builtUpBtn.disabled = false;
+        landcoverBtn.textContent = "Land cover";
+        builtUpBtn.textContent = "Built-up only";
+      }
+    }
+
+    landcoverBtn.addEventListener("click", () => toggleWorldCoverMode("landcover"));
+    builtUpBtn.addEventListener("click", () => toggleWorldCoverMode("builtUp"));
 
     // =========================================================================
     // 7. SYNCHRONISATION STRICTE DES ÉCHELLES ET ZOOM CENTRÉ SUR CHAQUE VILLE
     // =========================================================================
-    function syncScaleFrom(sourceSide) {
+    function syncScaleFrom(sourceSide, animateTarget = false) {
       if (state.isSyncing) return;
       state.isSyncing = true;
 
@@ -859,19 +1179,25 @@
         const sourceLat = sourceObj.map.getCenter().lat;
         const sourceZoom = sourceObj.map.getZoom();
 
-        // Résolution réelle actuelle en mètres par pixel sur la carte manipulée
         const mpp = getMetersPerPixel(sourceLat, sourceZoom);
         state.currentMpp = mpp;
 
-        // Zoom exact pour obtenir cette même résolution à la latitude de l'autre ville
         const targetLat = targetObj.center.lat;
         const targetZoom = getZoomForMetersPerPixel(targetLat, mpp);
 
-        // Applique le zoom sur l'autre carte en restant centré sur sa propre ville
-        targetObj.map.setView(targetObj.center, targetZoom, { animate: false });
+        if (animateTarget && Math.abs(targetObj.map.getZoom() - targetZoom) > 0.001) {
+          state.syncingMap = targetSide;
+          targetObj.map.once("moveend", () => {
+            if (state.syncingMap === targetSide) state.syncingMap = null;
+          });
+          targetObj.map.setView(targetObj.center, targetZoom, { animate: true, duration: 0.3 });
+        } else {
+          state.syncingMap = targetSide;
+          targetObj.map.setView(targetObj.center, targetZoom, { animate: false });
+          state.syncingMap = null;
+        }
 
         updateSingleScaleBar(mpp);
-        // Met à jour la taille du segment en fonction du nouveau zoom (reste fixe au pan)
         renderSegmentOverlay();
       } finally {
         state.isSyncing = false;
@@ -881,25 +1207,24 @@
     function attachMapSyncEvents(side) {
       const obj = state[side];
 
-      // Déplacement : mémorise le centre et ré-aligne l'échelle (le segment reste fixe à l'écran)
       obj.map.on("moveend", () => {
-        if (state.isSyncing) return;
+        if (state.isSyncing || state.syncingMap === side) return;
         obj.center = obj.map.getCenter();
-        syncScaleFrom(side);
+        syncScaleFrom(side, true);
       });
 
       obj.map.on("zoom", () => {
-        if (!state.isSyncing) syncScaleFrom(side);
+        if (state.isSyncing || state.syncingMap === side) return;
+        const mpp = getMetersPerPixel(obj.map.getCenter().lat, obj.map.getZoom());
+        state.currentMpp = mpp;
+        updateSingleScaleBar(mpp);
+        renderSegmentOverlay();
       });
     }
 
     attachMapSyncEvents("left");
     attachMapSyncEvents("right");
 
-    /**
-     * Centre une carte sur une ville sélectionnée avec une largeur de 30 km,
-     * puis aligne immédiatement l'autre carte sur cette exacte même échelle.
-     */
     function selectCity(side, name, lat, lon) {
       const obj = state[side];
       const newCenter = L.latLng(lat, lon);
@@ -919,7 +1244,6 @@
       syncScaleFrom(side);
     }
 
-    // Initialisation : Paris à gauche, New York à droite, 30 km de large des deux côtés
     window.addEventListener("load", () => {
       selectCity("left", "Paris, France", 48.8566, 2.3522);
       selectCity("right", "New York, États-Unis", 40.7128, -74.0060);
@@ -1030,7 +1354,7 @@
         const myRequest = ++requestCounter;
 
         try {
-          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=15&lang=fr`;
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=15&lang=en`;
           const response = await fetch(url);
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const data = await response.json();
